@@ -1,0 +1,17 @@
+{
+  "name": "Stuffy Catch",
+  "short_name": "Stuffy Catch",
+  "description": "Catch falling stuffies in your paper bag, earn money and buy a bigger bag.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#6ec3f4",
+  "theme_color": "#6ec3f4",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

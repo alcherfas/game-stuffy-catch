@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8486417136211766" crossorigin="anonymous"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Stuffy Catch</title>
+<meta name="description" content="Catch falling stuffies in your paper bag, earn money and buy a bigger bag.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stuffy Catch">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#6ec3f4">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152.png">
+<link rel="apple-touch-icon" sizes="167x167" href="icons/icon-167.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Trebuchet MS", "Avenir Next", system-ui, sans-serif;
+    background: linear-gradient(#6ec3f4 0%, #a9dcf8 55%, #e4f5fd 100%);
+    color: #3b2a1a;
+    user-select: none; -webkit-user-select: none;
+  }
+  #game { position: fixed; inset: 0; touch-action: none; }
+  #game canvas { display: block; width: 100%; height: 100%; }
+  #layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 8px; padding: calc(env(safe-area-inset-top) + 10px) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left)); pointer-events: none;
+  }
+  .pill {
+    background: #fffaf0; border: 3px solid #3b2a1a; border-radius: 16px;
+    padding: 6px 12px; font-weight: 800; box-shadow: 0 3px 0 #3b2a1a;
+  }
+  #money { font-size: 24px; line-height: 1.1; }
+  #bagInfo { font-size: 12px; font-weight: 700; opacity: .75; }
+  #right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  button {
+    font: inherit; font-weight: 800; color: #3b2a1a; cursor: pointer;
+    pointer-events: auto; border: 3px solid #3b2a1a; border-radius: 16px;
+    box-shadow: 0 3px 0 #3b2a1a; background: #ffd24a; padding: 8px 12px;
+  }
+  button:active { transform: translateY(3px); box-shadow: none; }
+  #upgrade { font-size: 15px; text-align: center; line-height: 1.2; }
+  #upgrade small { display: block; font-size: 12px; }
+  #upgrade.off { background: #e9e2d3; color: #8d7f6c; }
+  #upgrade.ready { animation: pulse .8s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+  #sound, #bg { background: #fffaf0; padding: 4px 10px; font-size: 13px; }
+
+  .bubble {
+    position: absolute; left: 0; top: 0; white-space: nowrap;
+    background: #fff; border: 2.5px solid #3b2a1a; border-radius: 14px;
+    padding: 3px 9px; font-weight: 800; font-size: 14px;
+    transform: translate(-50%, -100%); will-change: transform;
+  }
+  .bubble::after {
+    content: ""; position: absolute; left: 50%; bottom: -8px; margin-left: -6px;
+    border: 6px solid transparent; border-top-color: #3b2a1a; border-bottom: 0;
+  }
+  .float {
+    position: absolute; font-weight: 900; font-size: 22px; color: #1f8a3b;
+    text-shadow: 0 2px 0 #fff, 0 -2px 0 #fff, 2px 0 0 #fff, -2px 0 0 #fff;
+    transform: translate(-50%, -50%); animation: rise .9s ease-out forwards;
+  }
+  @keyframes rise { to { margin-top: -70px; opacity: 0; } }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%);
+    max-width: 86%; text-align: center; font-size: 15px;
+    opacity: 0; transition: opacity .25s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+
+  #start {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(110, 195, 244, .75); padding: 20px;
+  }
+  #card { max-width: 340px; text-align: center; padding: 20px; }
+  #card h1 { margin: 0 0 8px; font-size: 32px; }
+  #card p { margin: 6px 0; font-size: 15px; font-weight: 600; line-height: 1.35; }
+  #play { margin-top: 12px; font-size: 20px; padding: 10px 28px; }
+  @media (prefers-reduced-motion: reduce) { #upgrade.ready { animation: none; } }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="layer"></div>
+
+<div id="hud">
+  <div class="pill">
+    <div id="money">$0</div>
+    <div id="bagInfo">Bag size 1 of 5</div>
+  </div>
+  <div id="right">
+    <button id="upgrade" class="off">Bigger bag<small>$10</small></button>
+    <button id="sound">Sound: on</button>
+    <button id="bg">Background: Natural</button>
+  </div>
+</div>
+
+<div id="toast" class="pill"></div>
+
+<div id="start">
+  <div id="card" class="pill">
+    <h1>Stuffy Catch</h1>
+    <p>Stuffies are falling from the sky! Slide your paper bag left and right to catch them.</p>
+    <p>Every catch earns money. Spend it on a bigger bag to catch bigger stuffies.</p>
+    <p>Watch out for scissors! Catching them cuts your bag down a size, and they rip up any stuffie they touch.</p>
+    <p id="err" style="color:#b3261e"></p>
+    <button id="play">Play</button>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  if (!window.THREE) {
+    $('err').textContent = 'The 3D engine could not load. Check your connection and reload.';
+    $('play').style.display = 'none';
+    return;
+  }
+
+  // ---------- Game tuning ----------
+  var TIERS = [
+    { r: 0.42, val: 1 }, { r: 0.58, val: 3 }, { r: 0.78, val: 8 },
+    { r: 1.0, val: 20 }, { r: 1.25, val: 50 }
+  ];
+  var TIER_WEIGHT = [10, 6, 3.5, 2, 1];
+  var BAG_W = [1.7, 2.2, 2.8, 3.5, 4.2];
+  var COST = [10, 40, 120, 350];
+  var YELLS = ['Help!', 'Oh my God!', 'Catch me!', 'Aaaah!', 'Whoa!', 'Save me!',
+               'I can\'t fly!', 'Heeelp!', 'Not again!', 'Somebody!', 'Yikes!', 'Bag, please!'];
+  var COLORS = [0xf48fb1, 0xb39ddb, 0xffcc80, 0x80cbc4, 0xa5d6a7, 0x90caf9, 0xd7a86e, 0xef9a9a, 0xfff59d];
+
+  var money = 0, level = 1, running = false, elapsed = 0, spawnT = 0.5;
+  var stuffies = [], snips = [], bursts = [], warnedBig = false, soundOn = true, ac = null;
+
+  // ---------- Scene ----------
+  var holder = $('game'), layer = $('layer');
+  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  holder.appendChild(renderer.domElement);
+  var scene = new THREE.Scene();
+  var CAM_Z = 20, FOV = 45;
+  var camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
+  camera.position.set(0, 0, CAM_Z);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x9fbf8f, 0.95));
+  var sun = new THREE.DirectionalLight(0xffffff, 0.55);
+  sun.position.set(4, 10, 8); scene.add(sun);
+
+  var W = 1, H = 1, halfH = 8, halfW = 4, playW = 4, groundY = -7;
+  var SPHERE = new THREE.SphereGeometry(1, 18, 14);
+  var CONE = new THREE.ConeGeometry(1, 1, 4);
+  var BOX = new THREE.BoxGeometry(1, 1, 1);
+  function lam(c) { return new THREE.MeshLambertMaterial({ color: c }); }
+  function ball(mat, s, x, y, z, sx, sy, sz) {
+    var m = new THREE.Mesh(SPHERE, mat);
+    m.position.set(x, y, z);
+    m.scale.set(s * (sx || 1), s * (sy || 1), s * (sz || 1));
+    return m;
+  }
+  function box(mat, w, h, d, x, y, z) {
+    var m = new THREE.Mesh(BOX, mat);
+    m.scale.set(w, h, d); m.position.set(x, y, z);
+    return m;
+  }
+
+  // Ground
+  var ground = box(lam(0x7ccf6b), 80, 8, 14, 0, 0, 0);
+  scene.add(ground);
+
+  // Clouds
+  var clouds = [], cloudMat = lam(0xffffff);
+  for (var i = 0; i < 5; i++) {
+    var c = new THREE.Group();
+    c.add(ball(cloudMat, 1, 0, 0, 0, 1.4, 0.8, 0.8));
+    c.add(ball(cloudMat, 0.8, 1.2, -0.1, 0, 1.2, 0.8, 0.8));
+    c.add(ball(cloudMat, 0.7, -1.2, -0.15, 0, 1.2, 0.8, 0.8));
+    c.position.set(-14 + i * 7, 2 + (i % 3) * 2.4, -8 - (i % 2) * 2);
+    c.userData.v = 0.25 + (i % 3) * 0.12;
+    scene.add(c); clouds.push(c);
+  }
+
+  // Backgrounds
+  var stars = (function () {
+    var pos = [];
+    for (var i = 0; i < 260; i++) pos.push((Math.random() - 0.5) * 60, (Math.random() - 0.5) * 30, -10 - Math.random() * 5);
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    var p = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.14 }));
+    p.visible = false; scene.add(p);
+    return p;
+  })();
+  var THEMES = [
+    { name: 'Natural', bg: 'linear-gradient(#6ec3f4 0%, #a9dcf8 55%, #e4f5fd 100%)', ground: 0x7ccf6b, clouds: true },
+    { name: 'Rainbow', bg: 'linear-gradient(#ffd1dc, #ffe2c4, #fff7c2, #d4f5d0, #cfe8ff, #e3d4ff)', ground: 0xb8e6a0, clouds: true },
+    { name: 'Space', bg: 'linear-gradient(#070b24 0%, #1a1446 60%, #3a2364 100%)', ground: 0x9a9aa8, clouds: false, stars: true },
+    { name: 'Sunset', bg: 'linear-gradient(#7a5bbf 0%, #ff8f70 45%, #ffd08a 80%, #ffeccc 100%)', ground: 0x6fae5c, clouds: true }
+  ];
+  var themeI = 0;
+  function setTheme(i) {
+    themeI = i % THEMES.length;
+    var t = THEMES[themeI];
+    document.body.style.background = t.bg;
+    ground.material.color.setHex(t.ground);
+    clouds.forEach(function (c) { c.visible = t.clouds; });
+    stars.visible = !!t.stars;
+    $('bg').textContent = 'Background: ' + t.name;
+    try { localStorage.setItem('stuffie-bg', t.name); } catch (e) {}
+  }
+  try {
+    var saved = localStorage.getItem('stuffie-bg');
+    for (var ti = 0; ti < THEMES.length; ti++) if (THEMES[ti].name === saved) setTheme(ti);
+  } catch (e) {}
+  $('bg').addEventListener('click', function () { setTheme(themeI + 1); });
+
+  // Paper bag (unit cube pieces, scaled per level)
+  var bag = new THREE.Group(), bagX = 0, bagTarget = 0, bagW = 1, bagH = 1, bagPop = 0;
+  (function () {
+    var kraft = lam(0xcfa66b), dark = lam(0xa57d48), fold = lam(0xb88f55);
+    bag.add(box(dark, 1, 1.15, 0.04, 0, 0.575, -0.5));
+    bag.add(box(dark, 0.04, 1.07, 1, -0.5, 0.535, 0));
+    bag.add(box(dark, 0.04, 1.07, 1, 0.5, 0.535, 0));
+    bag.add(box(dark, 1, 0.04, 1, 0, 0.02, 0));
+    bag.add(box(kraft, 1.02, 1, 0.04, 0, 0.5, 0.5));
+    bag.add(box(fold, 1.02, 0.03, 0.05, 0, 0.84, 0.51));
+    scene.add(bag);
+  })();
+  function sizeBag() {
+    bagW = BAG_W[level - 1];
+    bagH = 1.3 + 0.3 * level;
+    bagTarget = clamp(bagTarget, -(playW - bagW / 2), playW - bagW / 2);
+  }
+
+  // ---------- Stuffies ----------
+  function makeStuffy(tier) {
+    var g = new THREE.Group();
+    var main = lam(COLORS[Math.floor(Math.random() * COLORS.length)]);
+    var light = lam(0xfff6e6), dark = lam(0x2b2118);
+    var type = ['bear', 'bunny', 'cat', 'frog'][Math.floor(Math.random() * 4)];
+    if (type === 'frog') main.color.setHex(0x8bd67a);
+    g.add(ball(main, 0.62, 0, -0.38, 0, 1, 1.05, 0.9));
+    g.add(ball(light, 0.42, 0, -0.38, 0.36, 1, 1, 0.5));
+    g.add(ball(main, 0.55, 0, 0.42, 0));
+    g.add(ball(main, 0.2, -0.7, 0.0, 0, 1, 1.4, 1));
+    g.add(ball(main, 0.2, 0.7, 0.0, 0, 1, 1.4, 1));
+    g.add(ball(main, 0.22, -0.32, -0.95, 0.1));
+    g.add(ball(main, 0.22, 0.32, -0.95, 0.1));
+    if (type === 'frog') {
+      g.add(ball(main, 0.2, -0.26, 0.92, 0.1)); g.add(ball(main, 0.2, 0.26, 0.92, 0.1));
+      g.add(ball(dark, 0.09, -0.26, 0.95, 0.27)); g.add(ball(dark, 0.09, 0.26, 0.95, 0.27));
+      g.add(ball(dark, 0.05, 0, 0.3, 0.53, 4, 0.6, 1));
+    } else {
+      g.add(ball(light, 0.2, 0, 0.32, 0.46));
+      g.add(ball(dark, 0.07, 0, 0.38, 0.64));
+      g.add(ball(dark, 0.07, -0.2, 0.54, 0.48)); g.add(ball(dark, 0.07, 0.2, 0.54, 0.48));
+      if (type === 'bear') {
+        g.add(ball(main, 0.2, -0.42, 0.88, 0)); g.add(ball(main, 0.2, 0.42, 0.88, 0));
+      } else if (type === 'bunny') {
+        g.add(ball(main, 0.15, -0.22, 1.25, 0, 1, 3, 0.6)); g.add(ball(main, 0.15, 0.22, 1.25, 0, 1, 3, 0.6));
+      } else {
+        for (var s = -1; s <= 1; s += 2) {
+          var ear = new THREE.Mesh(CONE, main);
+          ear.scale.set(0.22, 0.38, 0.22); ear.position.set(0.34 * s, 0.98, 0);
+          g.add(ear);
+        }
+      }
+    }
+    g.userData.mats = [main, light, dark];
+    g.scale.setScalar(TIERS[tier - 1].r);
+    return g;
+  }
+
+  function pickTier() {
+    var total = 0, i;
+    for (i = 0; i < 5; i++) total += TIER_WEIGHT[i];
+    var n = Math.random() * total;
+    for (i = 0; i < 5; i++) { n -= TIER_WEIGHT[i]; if (n <= 0) return i + 1; }
+    return 1;
+  }
+
+  function spawn() {
+    var tier = pickTier(), r = TIERS[tier - 1].r;
+    var g = makeStuffy(tier);
+    var span = Math.max(0.5, playW - r - 0.2);
+    var s = {
+      g: g, tier: tier, r: r, state: 'fall', t: Math.random() * 6,
+      x: (Math.random() * 2 - 1) * span, y: halfH + r * 2 + 0.5,
+      vx: 0, vy: -(3 + Math.min(2.5, elapsed * 0.01) + Math.random() * 0.8),
+      spin: (Math.random() - 0.5) * 1.2, bubble: null
+    };
+    if (Math.random() < 0.8) say(s, YELLS[Math.floor(Math.random() * YELLS.length)]);
+    scene.add(g); stuffies.push(s);
+  }
+
+  function say(s, text) {
+    if (!s.bubble) {
+      s.bubble = document.createElement('div');
+      s.bubble.className = 'bubble';
+      s.bubble.style.display = 'none';
+      layer.appendChild(s.bubble);
+    }
+    s.bubble.textContent = text;
+  }
+
+  function remove(s) {
+    scene.remove(s.g);
+    s.g.userData.mats.forEach(function (m) { m.dispose(); });
+    if (s.bubble) s.bubble.remove();
+    s.dead = true;
+  }
+
+  // ---------- Scissors ----------
+  var TORUS = new THREE.TorusGeometry(0.2, 0.06, 8, 18);
+  var steel = lam(0xcfd6dd), grip = lam(0xe53935);
+  var SNIP_R = 0.45;
+  function spawnSnip() {
+    var g = new THREE.Group();
+    for (var k = -1; k <= 1; k += 2) {
+      var blade = box(steel, 0.13, 0.95, 0.04, 0.13 * k, -0.3, 0.02 * k);
+      blade.rotation.z = 0.28 * k; g.add(blade);
+      var ring = new THREE.Mesh(TORUS, grip);
+      ring.position.set(-0.24 * k, 0.42, 0); g.add(ring);
+    }
+    g.add(ball(steel, 0.06, 0, 0.1, 0.05));
+    g.scale.setScalar(0.9);
+    var span = Math.max(0.5, playW - 0.6);
+    var o = { g: g, r: SNIP_R, t: Math.random() * 6, x: (Math.random() * 2 - 1) * span,
+              y: halfH + 1.5, vy: -(6 + Math.min(2.5, elapsed * 0.01)), bubble: null };
+    say(o, 'Snip snip!');
+    scene.add(g); snips.push(o);
+  }
+  function removeSnip(o) { scene.remove(o.g); if (o.bubble) o.bubble.remove(); o.dead = true; }
+
+  function shatter(s) {
+    s.g.updateMatrixWorld(true);
+    var kids = s.g.children.slice(), items = [];
+    for (var i = 0; i < kids.length; i++) {
+      var m = kids[i];
+      scene.attach(m);
+      items.push({ m: m, s0: m.scale.clone(),
+        vx: (m.position.x - s.x) * 5 + (Math.random() - 0.5) * 4,
+        vy: 2 + Math.random() * 5, vr: (Math.random() - 0.5) * 12 });
+    }
+    bursts.push({ items: items, mats: s.g.userData.mats, t: 0 });
+    floatText('Rip!', s.x, s.y, '#b3261e');
+    beep(700, 0.18, 'sawtooth', 120);
+    scene.remove(s.g);
+    if (s.bubble) s.bubble.remove();
+    s.dead = true;
+  }
+
+  function placeBubble(o, top) {
+    if (!o.bubble) return;
+    if (o.y < halfH - 0.3) {
+      var p = toScreen(o.x, top, 0);
+      o.bubble.style.display = '';
+      o.bubble.style.transform = 'translate(' + clamp(p[0], 50, W - 50) + 'px,' + Math.max(p[1], 70) + 'px) translate(-50%,-100%)';
+    } else o.bubble.style.display = 'none';
+  }
+
+  // ---------- Helpers ----------
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  var tmp = new THREE.Vector3();
+  function toScreen(x, y, z) {
+    tmp.set(x, y, z).project(camera);
+    return [(tmp.x * 0.5 + 0.5) * W, (-tmp.y * 0.5 + 0.5) * H];
+  }
+  function floatText(text, x, y, color) {
+    var p = toScreen(x, y, 0), d = document.createElement('div');
+    d.className = 'float'; d.textContent = text;
+    d.style.left = p[0] + 'px'; d.style.top = p[1] + 'px';
+    if (color) d.style.color = color;
+    d.addEventListener('animationend', function () { d.remove(); });
+    layer.appendChild(d);
+  }
+  var toastTimer = 0;
+  function toast(text) {
+    var t = $('toast'); t.textContent = text; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  }
+  function beep(f, d, type, f2) {
+    if (!ac || !soundOn) return;
+    try {
+      var o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime;
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f, n);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, n + d);
+      g.gain.setValueAtTime(0.09, n); g.gain.exponentialRampToValueAtTime(0.0001, n + d);
+      o.connect(g); g.connect(ac.destination); o.start(n); o.stop(n + d);
+    } catch (e) {}
+  }
+
+  function refreshHud() {
+    try { localStorage.setItem('stuffy-catch-save', JSON.stringify({ money: money, level: level })); } catch (e) {}
+    $('money').textContent = '$' + money;
+    $('bagInfo').textContent = 'Bag size ' + level + ' of 5';
+    var b = $('upgrade');
+    if (level >= 5) {
+      b.innerHTML = 'Biggest bag!'; b.className = 'off';
+    } else {
+      var cost = COST[level - 1], ok = money >= cost;
+      b.innerHTML = 'Bigger bag<small>$' + cost + '</small>';
+      b.className = ok ? 'ready' : 'off';
+    }
+  }
+
+  // ---------- Input ----------
+  function pointerTo(e) {
+    var rect = renderer.domElement.getBoundingClientRect();
+    var nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    bagTarget = clamp(nx * halfW, -(playW - bagW / 2), playW - bagW / 2);
+  }
+  holder.addEventListener('pointerdown', pointerTo);
+  holder.addEventListener('pointermove', pointerTo);
+  var keys = {};
+  window.addEventListener('keydown', function (e) { keys[e.key] = true; });
+  window.addEventListener('keyup', function (e) { keys[e.key] = false; });
+
+  $('upgrade').addEventListener('click', function () {
+    if (level >= 5) return;
+    var cost = COST[level - 1];
+    if (money < cost) { toast('You need $' + (cost - money) + ' more for a bigger bag.'); beep(180, 0.15, 'square'); return; }
+    money -= cost; level++; sizeBag(); bagPop = 1; refreshHud();
+    toast(level >= 5 ? 'Biggest bag! You can catch every stuffie now.' : 'Bigger bag! You can catch bigger stuffies now.');
+    beep(440, 0.12); setTimeout(function () { beep(660, 0.12); }, 110); setTimeout(function () { beep(880, 0.2); }, 220);
+  });
+  $('sound').addEventListener('click', function () {
+    soundOn = !soundOn; this.textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
+  });
+  $('play').addEventListener('click', function () {
+    try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+    $('start').style.display = 'none'; running = true;
+  });
+
+  // ---------- Layout ----------
+  function resize() {
+    W = holder.clientWidth || window.innerWidth; H = holder.clientHeight || window.innerHeight;
+    renderer.setSize(W, H, false);
+    camera.aspect = W / H; camera.updateProjectionMatrix();
+    halfH = Math.tan(FOV * Math.PI / 360) * CAM_Z;
+    halfW = halfH * camera.aspect;
+    playW = Math.min(halfW, 6.5);
+    groundY = -halfH + 1.3;
+    ground.position.y = groundY - 4;
+    sizeBag();
+  }
+  window.addEventListener('resize', resize);
+  try {
+    var sv = JSON.parse(localStorage.getItem('stuffy-catch-save') || 'null');
+    if (sv && sv.level >= 1 && sv.level <= 5) { money = Math.max(0, sv.money | 0); level = sv.level | 0; }
+  } catch (e) {}
+  resize(); refreshHud();
+
+  // ---------- Loop ----------
+  function update(dt) {
+    elapsed += dt;
+    spawnT -= dt;
+    if (spawnT <= 0) { if (elapsed > 8 && Math.random() < 0.14) spawnSnip(); else spawn(); spawnT = Math.max(0.55, 1.2 - elapsed * 0.004) * (0.8 + Math.random() * 0.4); }
+
+    var dir = (keys.ArrowRight || keys.d || keys.D ? 1 : 0) - (keys.ArrowLeft || keys.a || keys.A ? 1 : 0);
+    if (dir) bagTarget = clamp(bagTarget + dir * 13 * dt, -(playW - bagW / 2), playW - bagW / 2);
+    bagX += (bagTarget - bagX) * Math.min(1, dt * 18);
+    var bagTop = groundY + bagH;
+
+    for (var i = 0; i < stuffies.length; i++) {
+      var s = stuffies[i]; s.t += dt;
+      if (s.state === 'fall' || s.state === 'bounced') {
+        var prevBottom = s.y - s.r;
+        if (s.state === 'bounced') s.vy -= 14 * dt;
+        s.x += s.vx * dt; s.y += s.vy * dt;
+        var bottom = s.y - s.r, dx = s.x - bagX;
+        if (s.state === 'fall' && prevBottom > bagTop && bottom <= bagTop) {
+          if (s.tier > level && Math.abs(dx) < bagW / 2 + s.r * 0.6) {
+            s.state = 'bounced'; s.vy = 6; s.vx = (dx >= 0 ? 1 : -1) * (2 + Math.random() * 2);
+            say(s, 'Too big!'); beep(220, 0.2, 'triangle', 140);
+            if (!warnedBig) { warnedBig = true; toast('That one is too big! Buy a bigger bag to catch it.'); }
+          } else if (s.tier <= level && Math.abs(dx) < bagW / 2 - s.r * 0.35) {
+            s.state = 'caught'; s.t = 0; s.x = bagX + clamp(dx, -bagW / 2 + s.r, bagW / 2 - s.r);
+            var val = TIERS[s.tier - 1].val;
+            money += val; refreshHud(); bagPop = 0.6;
+            floatText('+$' + val, bagX, bagTop + 0.8);
+            beep(520 + s.tier * 60, 0.14, 'sine', 900 + s.tier * 60);
+            if (s.bubble) { s.bubble.remove(); s.bubble = null; }
+          } else if (Math.abs(dx) < bagW / 2 + s.r) {
+            s.vx = (dx >= 0 ? 1 : -1) * 2.5;
+          }
+        }
+        if (s.state !== 'caught' && s.y - s.r <= groundY) {
+          s.y = groundY + s.r; s.state = 'landed'; s.t = 0;
+          say(s, ['Oof!', 'Ouch!', 'Bonk!', 'Missed me!'][Math.floor(Math.random() * 4)]);
+          beep(150, 0.12, 'sine', 90);
+        }
+        s.g.rotation.z = Math.sin(s.t * 3) * 0.3 + (s.state === 'bounced' ? s.t * 4 * s.spin : 0);
+        s.g.rotation.y = Math.sin(s.t * 1.7) * 0.4;
+      } else if (s.state === 'caught') {
+        s.y = Math.max(groundY + s.r * 0.8, s.y + s.vy * dt);
+        s.g.scale.setScalar(s.r * Math.max(0.5, 1 - s.t * 1.2));
+        if (s.t > 0.4) remove(s);
+      } else if (s.state === 'landed') {
+        var k = s.t < 0.15 ? 1 - s.t * 2.5 : Math.max(0.001, 0.62 * (1 - (s.t - 0.15) / 1.1));
+        s.g.scale.set(s.r * (s.t < 0.15 ? 1 + s.t * 1.5 : k / 0.62 * 1.2), s.r * k, s.r);
+        s.g.rotation.z *= 0.8;
+        if (s.t > 1.25) remove(s);
+      }
+      if (s.dead) continue;
+      s.g.position.set(s.x, s.y, 0);
+      placeBubble(s, s.y + s.r * 1.5);
+    }
+
+    // Scissors: cut stuffies they touch, shrink the bag if caught
+    for (var j = 0; j < snips.length; j++) {
+      var o = snips[j]; o.t += dt;
+      var pb = o.y - o.r;
+      o.y += o.vy * dt;
+      o.g.position.set(o.x, o.y, 0);
+      o.g.rotation.z = Math.sin(o.t * 5) * 0.5;
+      o.g.rotation.y += dt * 3;
+      for (var q = 0; q < stuffies.length; q++) {
+        var st = stuffies[q];
+        if (st.dead || (st.state !== 'fall' && st.state !== 'bounced')) continue;
+        var ddx = st.x - o.x, ddy = st.y - o.y, rr = st.r * 0.9 + o.r;
+        if (ddx * ddx + ddy * ddy < rr * rr) shatter(st);
+      }
+      if (pb > bagTop && o.y - o.r <= bagTop && Math.abs(o.x - bagX) < bagW / 2 + 0.15) {
+        removeSnip(o); bagPop = 1;
+        beep(900, 0.08, 'square'); setTimeout(function () { beep(500, 0.25, 'sawtooth', 150); }, 90);
+        if (level > 1) {
+          level--; sizeBag(); refreshHud();
+          floatText('Snip!', bagX, bagTop + 0.8, '#b3261e');
+          toast('Snip! The scissors cut your bag down a size.');
+        } else {
+          toast('Snip! Lucky, your bag can\'t get any smaller.');
+        }
+        continue;
+      }
+      if (o.y - o.r <= groundY) { removeSnip(o); continue; }
+      placeBubble(o, o.y + 0.9);
+    }
+    snips = snips.filter(function (o) { return !o.dead; });
+
+    // Flying stuffie parts
+    for (var b = 0; b < bursts.length; b++) {
+      var bu = bursts[b]; bu.t += dt;
+      var fade = bu.t > 0.9 ? Math.max(0.001, 1 - (bu.t - 0.9) / 0.5) : 1;
+      for (var n = 0; n < bu.items.length; n++) {
+        var it = bu.items[n], m = it.m;
+        it.vy -= 14 * dt;
+        m.position.x += it.vx * dt; m.position.y += it.vy * dt;
+        m.rotation.z += it.vr * dt;
+        if (m.position.y < groundY + 0.1) { m.position.y = groundY + 0.1; it.vy *= -0.35; it.vx *= 0.7; }
+        m.scale.copy(it.s0).multiplyScalar(fade);
+      }
+      if (bu.t > 1.4) {
+        bu.items.forEach(function (it) { scene.remove(it.m); });
+        bu.mats.forEach(function (mm) { mm.dispose(); });
+        bu.dead = true;
+      }
+    }
+    bursts = bursts.filter(function (b) { return !b.dead; });
+    stuffies = stuffies.filter(function (s) { return !s.dead; });
+
+    bagPop = Math.max(0, bagPop - dt * 3);
+    var sq = Math.sin(bagPop * Math.PI) * 0.15;
+    bag.position.set(bagX, groundY, 0);
+    bag.scale.set(bagW * (1 + sq), bagH * (1 - sq), bagW * 0.7);
+  }
+
+  var last = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+    for (var i = 0; i < clouds.length; i++) {
+      var c = clouds[i]; c.position.x += c.userData.v * dt;
+      if (c.position.x > 22) c.position.x = -22;
+    }
+    if (running) update(dt);
+    else { bag.position.set(bagX, groundY, 0); bag.scale.set(bagW, bagH, bagW * 0.7); }
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(frame);
+})();
+if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+</script>
+</body>
+</html>
